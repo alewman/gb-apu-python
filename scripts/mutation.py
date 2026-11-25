@@ -1,4 +1,5 @@
 #!/usr/bin/env python
+# SPDX-License-Identifier: MIT
 """Seed faults into the APU, one at a time, and check the gate catches each.
 
     python scripts/mutation.py [--streams N]    # N: replay only the first N streams (default all)

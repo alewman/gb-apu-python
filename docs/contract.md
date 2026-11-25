@@ -45,12 +45,11 @@ rows stay as they are, and the rules behind it.
 - The frame sequencer is the host's, as on every row: gba-python clocks it from its system
   clock.
 
-What decides each rule: GBATEK for the registers and the shift register; mGBA
-(`src/gb/audio.c`, `GB_AUDIO_GBA`) models the shift register too, NanoBoyAdvance a pointer. In
-64-digit mode with bank 1 selected the three differ (GBATEK: start with the selected bank; mGBA:
-always bank 0; NanoBoyAdvance: forces the bank bit to 0 on a trigger): GBATEK is followed. There
-is no hardware test ROM for any of it, so these are documented rules with seeded faults, not
-judged ones. Not modelled: what SameBoy records for an AGB running Game Boy software (wave RAM
+What decides each rule: GBATEK, for the registers, the shift register and, in 64-digit mode,
+which bank plays first (the selected one). Other emulators' behaviour is not cited here: what
+this document used to say of mGBA (MPL-2.0) and NanoBoyAdvance (GPL-3.0) was read in their source,
+which the family's rules keep closed (docs/provenance.md, the AGB row). There is no hardware test ROM for any of it, so these are documented rules with seeded
+faults, not judged ones. Not modelled: what SameBoy records for an AGB running Game Boy software (wave RAM
 reading $FF while playing, the NR43 glitch variants, the mixer's bias), which is another mode.
 
 ## The clock

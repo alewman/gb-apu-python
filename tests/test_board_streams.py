@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Replay the calls gameboy-python's board made into this APU while it passed (or failed) the APU's
 test ROMs (scripts/export_board_streams.py): every read, every PCM read and the digital outputs
 after every frame sequencer step must come out as the board saw them, and the captured 44.1 kHz

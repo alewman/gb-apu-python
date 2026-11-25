@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT AND Expat
+# CGB-family timing translated from SameBoy's Core/apu.c (Expat): notice below and in NOTICE.md.
+#
 # The CGB-family timing in this file (the Envelope class and its NRx2 write glitches, the pulse
 # channels in 2 MHz ticks with lf_div, the CGB sweep calculation, the CGB noise counter and the
 # NR43 clock-select glitch) is translated from SameBoy's Core/apu.c (as checked out at c458e7c),
@@ -99,7 +102,9 @@ TRIGGERS = {0xFF14: 0, 0xFF19: 1, 0xFF1E: 2, 0xFF23: 3}
 DUTY = ((0, 0, 0, 0, 0, 0, 0, 1), (1, 0, 0, 0, 0, 0, 0, 1), (1, 0, 0, 0, 0, 1, 1, 1),
         (0, 1, 1, 1, 1, 1, 1, 0))  # fmt: skip
 NOISE_DIVISORS = (8, 16, 32, 48, 64, 80, 96, 112)
-#: DMG wave RAM at power-on (Pan Docs; the board's skip-boot state)
+#: DMG wave RAM at power-on, the board's skip-boot state. HYPOTHESIS as to source: it was cited as
+#: Pan Docs, which does not hold these bytes, and no record names where they came from; power-on
+#: wave RAM differs per unit (docs/provenance.md, WAVE_POWER_ON: unclear)
 WAVE_POWER_ON = bytes.fromhex("84 40 43 AA 2D 78 92 3C 60 59 59 B0 34 B8 2E DA".replace(" ", ""))
 
 WAVE_TRIGGER_DELAY = 6  # FITTED (blargg dmg_sound 09/12): T before the wave channel's first read
@@ -1030,7 +1035,9 @@ class APU:
 
     def audible(self) -> bool:
         """Whether any channel routed to an output (NR51) is producing a non-zero digital value
-        through an enabled DAC: Gambatte's "outaudio" criterion (no DC, no filter)."""
+        through an enabled DAC (no DC, no filter): the reading of the Gambatte test suite's
+        ``_outaudio0``/``_outaudio1`` file-name convention that its verdicts hold
+        (docs/validation.md)."""
         nr51 = self.registers[0x15]
         return self.power and any(
             value and self.dac_on(i) and nr51 & (0x11 << i)

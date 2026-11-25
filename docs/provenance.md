@@ -63,3 +63,69 @@ what Expat asks of current copies.
 - The two **unclear** items above, and the `audible()` docstring rewording.
 - The README "Credits" already names SameBoy; it could say "translated from SameBoy's `apu.c`
   (Expat)" rather than "SameBoy's model".
+
+## Re-audit of 2026-11-25 (the pass families.md names as owed)
+
+**Method.** The audit above, repeated on `main` at f573f32 (= GitHub's `main`) by the method of
+emulator-lineage `docs/provenance-audit-2026-11.md`: every outside source the code and docs cite
+or fetch, checked against emulator-lineage `docs/sources.md`; the history of every ref (13
+commits; messages, added and deleted paths, licence texts, file-and-line citations); the LICENSE
+file, SPDX headers and notices. No GPL or MPL source was opened, and SameBoy's source was not
+re-read: judged from this repository's own code, docs and history.
+
+**Sources against sources.md.**
+
+| Source | Use here | sources.md | Verdict |
+| --- | --- | --- | --- |
+| SameBoy `Core/apu.c` (Lior Halphon) at `c458e7c` | the CGB-family timing, translated | Expat, code OK (with notice) | **cite**: notice in the module header since 2026-11-13; SPDX line now `MIT AND Expat` with the source named on the next line; NOTICE.md (new) |
+| Pan Docs | registers, masks, DMG rules, the high-pass constant, skip-boot values | CC0, code OK | **clean** |
+| blargg `dmg_sound`, `cgb_sound` | judges (through gameboy-python), register traffic in `tests/streams/` | free to use, fetched as evidence, not shipped | **clean** (I/O traces, no ROM bytes) |
+| SameSuite (LIJI) | judges, as above | the Game Boy suites' row (mostly MIT; SameSuite X11 per the 2026-11-13 audit) | **clean** |
+| Gambatte test suite (`_outaudio` ROMs) | judges through gameboy-python; `audible()` reads their file-name convention | Gambatte GPL-2.0, closed box only; its test ROMs' names and pictures are the judge | **clean**: the docstring now cites the suite's file-name convention, not "Gambatte's criterion" (owed by the audit above, done 2026-11-25) |
+| GBATEK ("GBA Sound Channel 3") | the AGB row | facts only | **clean** as a source; the AGB row stays **unclear** (below) |
+| mGBA (MPL-2.0), NanoBoyAdvance (GPL-3.0) | `docs/contract.md` and the README described what each does on the AGB's wave banks, read in their source when the row was written (25a3891's session, 2026-11-11) | both closed box only | **cite (fixed 2026-11-25)**: the description of their internals (a source file and identifier of mGBA's, how each keeps the bank) taken out of contract.md and the README; the account stays here. validation.md's line on gba-python comparing whole sound output with NanoBoyAdvance is a closed-box comparison and stays |
+
+**Code verdicts now.** As in the table above, with the `audible()` docstring done: clean 9
+(plus the two rows of tests and data), cite 4 (the four SameBoy-translated pieces, notice in place), rewrite 0, **unclear 2**:
+
+- `WAVE_POWER_ON`: still no source. Its comment no longer cites Pan Docs, which does not hold the
+  bytes; it says the source is unknown (HYPOTHESIS as to source). The value is unchanged.
+- The AGB row (`wave_banks`, `_shift_wave`, `_other_bank`, the 75 % force, `READ_MASKS_AGB`):
+  written from GBATEK while mGBA's (MPL-2.0) and NanoBoyAdvance's (GPL-3.0) sources were open.
+  Unchanged; see the findings.
+
+**History.** One branch (`main`), 13 commits, the first seven gameboy-python's (the APU's
+extraction, 2026-10-07..11-06). No third-party file, GPL or MPL licence text, or file-and-line
+citation of GPL code was ever added or deleted; the surname clean-up (wave D, 2026-11-22) is in
+place. Two things the public history keeps, both prose, not code: the SameBoy translation without
+its notice before f573f32 (recorded above; the notice is what Expat asks of current copies), and
+the description of mGBA's and NanoBoyAdvance's AGB wave-bank internals in `docs/contract.md` and
+the README from 9c0cb8e to f573f32 (a file path and an identifier of mGBA's and one sentence on
+each; no quoted code).
+
+**Licence files and headers.** LICENSE (MIT) present. SPDX headers added 2026-11-25 to all six
+code, test, script and CI files (0 missing now): `MIT` on five; `MIT AND Expat` on
+`src/gb_apu_python/__init__.py`, the form methodology.md gives for a file holding permissively
+licensed code, with the source and its notice named on the second line. NOTICE.md added
+(SameBoy's notice; credits).
+
+**Findings for Aubrey:**
+
+1. **The AGB row is behaviour written with MPL and GPL source open** (the pattern of the audit's
+   section 2, "re-establish, then restate"). Nothing points to copying (a few lines of ring
+   rotation; the code follows GBATEK against both where they differ), but by the charter it wants
+   a short clean-room rewrite of the four pieces from GBATEK alone, by a session that sees neither
+   source nor the current code, compared against the seam tests and the seeded faults. Proposed,
+   not done: it is a code change in a public specification with Rust tiers below it (gb-apu-rust,
+   gb-apu-rust-fast) and gba-python as a user.
+2. **`WAVE_POWER_ON`** wants a source: a published read-out of a real DMG's power-on wave RAM, or
+   a permissive source's bytes with its notice. Power-on wave RAM differs per unit, so any recorded
+   unit would do; until then it is a value of unknown origin.
+3. **The SPDX form `MIT AND Expat`.** SPDX's licence list has no `Expat` identifier (Expat is SPDX
+   `MIT`), so tools reading the first line may not parse it. methodology.md names this form, so
+   it is used; the alternative is `MIT` with the second line, or `LicenseRef-Expat`. A policy call.
+4. The public history's AGB description (above): prose about other emulators' internals, no code.
+   A filter-repo pass for it alone seems out of proportion; recorded, Aubrey's call.
+5. Downstream: gb-apu-rust and gb-apu-rust-fast transcribe these comments; the docstring and
+   comment changes here (no behaviour change) travel down at their next repin. gb-apu-rust's
+   `src/lib.rs` has the Expat notice but no SPDX line (not audited in this pass).

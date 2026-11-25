@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Record the calls gameboy-python's board makes into its APU while it runs a test ROM, as a stream
 the core replays without the board (tests/test_board_streams.py).
 

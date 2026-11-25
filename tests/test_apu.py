@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The APU on its own: the host seams (clock, sequencer, registers, outputs, state) and the model
 rows. The behaviour against hardware is judged through the board's streams
 (test_board_streams.py)."""

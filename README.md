@@ -72,9 +72,11 @@ python scripts/export_board_streams.py ../gameboy-python   # re-record the strea
 
 The behaviour follows [Pan Docs](https://github.com/gbdev/pandocs) `Audio_details.md`, blargg's
 `dmg_sound` and `cgb_sound`, LIJI's [SameSuite](https://github.com/LIJI32/SameSuite) and
-[SameBoy](https://github.com/LIJI32/SameBoy)'s model of the CGB, and, for the AGB row, GBATEK
-(with mGBA and NanoBoyAdvance compared where they differ). Each rule cites its source in the code.
+[SameBoy](https://github.com/LIJI32/SameBoy)'s model of the CGB (the CGB-family timing is
+translated from SameBoy's `Core/apu.c`, Expat), and, for the AGB row, GBATEK. Each rule cites its
+source in the code.
 
 ## Licence
 
-MIT (see `LICENSE`).
+MIT (see `LICENSE`). The code translated from SameBoy keeps its Expat notice beside it and in
+[NOTICE.md](NOTICE.md); [docs/provenance.md](docs/provenance.md) has the account.
