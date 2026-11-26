@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: MIT AND Expat
-# CGB-family timing translated from SameBoy's Core/apu.c (Expat): notice below and in NOTICE.md.
+# SPDX-License-Identifier: MIT
+# CGB-family timing translated from SameBoy's Core/apu.c (the Expat (MIT) licence): notice below and in NOTICE.md.
 #
 # The CGB-family timing in this file (the Envelope class and its NRx2 write glitches, the pulse
 # channels in 2 MHz ticks with lf_div, the CGB sweep calculation, the CGB noise counter and the
