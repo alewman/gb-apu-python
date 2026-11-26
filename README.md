@@ -20,8 +20,8 @@ needed the same channels. Both boards pin it by git revision.
 | blargg `cgb_sound` singles (hardware-verified) | CGB | 12 of 12, on gameboy-python |
 | SameSuite `apu/` (sample-accurate through PCM12/PCM34) | CGB E | the 63 of 70 that apply to a CGB E, on gameboy-python |
 | Board streams: the board's calls into the APU while it ran those 94 ROMs | DMG, CGB | 94 of 94 replay identically |
-| Seeded faults (`scripts/mutation.py`) | all | 30 of 30 caught |
-| Hardware tests for the AGB row | AGB | none exist: its rules are GBATEK's, each held by a seam test and a seeded fault |
+| Seeded faults (`scripts/mutation.py`) | all | 30 of 30 caught (2026-11-12); the AGB row's ten, rewritten with it on 2026-11-25, 10 of 10 |
+| Hardware tests for the AGB row | AGB | none exist: its rules are GBATEK's (rewritten clean-room 2026-11-25, `agb.py`), each held by a seam test and a seeded fault |
 
 The test ROMs need a CPU, so they run on the board. This repository checks itself without one:
 `tests/streams/` holds every register write, read and clock call gameboy-python made into the APU

@@ -31,12 +31,16 @@ request; nothing in it needs a ROM.
 - **The AGB row** has no hardware judge (docs/contract.md "The AGB row"): its rules are GBATEK's,
   each held by a seam test and a seeded fault. gba-python compares its whole sound output with
   NanoBoyAdvance's on commercial music, which hears the wave banks but not the shift register.
-- **Seeded faults** (`scripts/mutation.py`): 30 mutants, one rule broken each (duty, noise divisors
+- **Seeded faults** (`scripts/mutation.py`): 31 mutants, one rule broken each (duty, noise divisors
   and taps, wave shift, nibble order and period, sequencer steps for length, sweep and envelope,
   NR52, length widths, the DMG/CGB power-off rules, the spent first step, wave start-up and
   corruption timing, DAC polarity, panning, PCM nibbles; for the AGB the bank the CPU reaches, the
-  bank that plays, the 64-digit ring, the shift register, the force bit, the readable bits; the odd T `run` holds); each must fail
-  the tests. 30 of 30 are caught (2026-11-11; rerun at b8cab61 on 2026-11-12, PyPy, same). The 7-bit noise width is heard by no judge ROM, so it has its own rule test
+  bank that plays, the 64-digit order, the bank switch after 32 digits, the shift register, the restart,
+  the force bit and its level, the readable bits, the nibble order of a write; the odd T `run` holds); each
+  must fail the tests. 30 of 30 were caught (2026-11-11; rerun at b8cab61 on 2026-11-12, PyPy, same).
+  The AGB row's nine were replaced by ten when the row was rewritten clean-room (2026-11-25,
+  `agb.py`); those ten and the four wave-channel faults beside them: 14 of 14 caught with a
+  one-stream gate (the AGB rules are held by the seam tests; the board streams are DMG and CGB). The 7-bit noise width is heard by no judge ROM, so it has its own rule test
   (`test_noise_lfsr_periods`): without it that mutant went unseen.
 
 ## The extraction

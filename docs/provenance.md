@@ -129,3 +129,82 @@ licensed code, with the source and its notice named on the second line. NOTICE.m
 5. Downstream: gb-apu-rust and gb-apu-rust-fast transcribe these comments; the docstring and
    comment changes here (no behaviour change) travel down at their next repin. gb-apu-rust's
    `src/lib.rs` has the Expat notice but no SPDX line (not audited in this pass).
+
+## Clean-room rewrite of the AGB row (2026-11-25, branch `cleanroom-agb-wave`)
+
+Aubrey approved the rewrite the re-audit proposed (finding 1). It replaces the AGB row written in
+25a3891 (2026-11-11; 9c0cb8e on `main` after the history rewrite), with mGBA's and
+NanoBoyAdvance's sources open, by `src/gb_apu_python/agb.py`, written from GBATEK alone.
+
+**Source.** GBATEK, Martin Korth, "Extracted from no$gba version 3.06", fetched 2026-11-25 from
+problemkaputt.de into the git-ignored `reference/gbatek/` (`gbatek.txt` sha256
+`ba503864b2201973db4fbeb4d98b4394b19417820a6e6b9f6014fa73ce52845c`, the same file as
+gba-python's `reference/docs/gbatek.txt`; `gbatek.htm` sha256
+`919ca0deac2fe11ecc4eda95fd95157772dd72e2ad69fff61bdbaa9fb53121c8`). Sections read: "GBA Sound
+Controller", "GBA Sound Channel 3 - Wave Output" (SOUND3CNT_L, SOUND3CNT_H, SOUND3CNT_X,
+WAVE_RAM), "GBA Sound Control Registers" (SOUNDCNT_X), "GBA Comparison of CGB and GBA Sound".
+sources.md: facts only, cite section and version; done in agb.py's comments (DOC tags).
+
+**What the writer read.** The rest of this repository: the module with every AGB-specific line
+and block blanked by a script before it was shown (the `_other_bank` and `_shift_wave` bodies,
+each `if self.wave_banks` block, the AGB comments, `READ_MASKS_AGB`'s comment), the README,
+validation.md, contract.md outside "The AGB row", the names of the tests and of the seeded faults.
+`grep -n` for the AGB names showed their call sites, and with them a few lines whole: the
+`Model` field and the `AGB` row, `self._read_masks = READ_MASKS_AGB if ...`, the docstring
+fragments of `_other_bank`, `_shift_wave`, `wave_quarters`, `wave_digit`, `volumes`, the
+`APUState.wave_ram` comment, `self.wave_digits = bytearray(64)`, and the one-line
+`READ_MASKS_AGB` definition (`0x1F, 0xFF, 0x1F` for NR30-NR32). The masks in `agb_read_masks`
+were then derived from GBATEK's bit tables, and come out the same. Later, after agb.py was
+written and while gb-apu-rust was being prepared, a `grep -n` there for the same names printed
+five body lines of gb-apu-rust's transcription of the old code (its `read_wave`/`write_wave`
+AGB branches index a 64-entry digit array from `other_bank()`, and `shift_wave` opens with a
+borrow of it); the Python design was settled by then, and the Rust carries agb.py down.
+
+**What the writer did not read.** The bodies of `_other_bank`, `_shift_wave` and the AGB
+branches in `_read_wave`, `_write_wave`, `_tick_wave`, `wave_quarters` and `_wave_bytes`; the
+diff of 25a3891 / 9c0cb8e; the old "The AGB row" section of contract.md; the AGB seeded faults'
+texts; gb-apu-rust's and gb-apu-rust-fast's AGB code; mGBA and NanoBoyAdvance in any form. The
+old code was replaced by line number, by a script checked against the visible lines around each
+block, so its text was never printed. The AGB seam tests' bodies were read only after agb.py was
+written, when one of them failed.
+
+**Black-box comparison.** The old module, run unread from `main`, and the new one on the same
+probes (power-on contents, play order in each NR30 mode, the CPU's view after 1-65 digits, writes
+while playing, restarts, bank and dimension changes while playing, NR30 bit 7 off and on, NR52
+off, every NR32 volume, every register's read-back): the same play order in every mode, the same
+32-digit behaviour, volumes, force bit, read masks and power-on zeros. They differ in one model
+choice and what follows from it:
+
+- **64-digit mode.** The old row shifted both banks as one 64-digit ring, so the bank the CPU
+  reaches moved while the other one played. The new one keeps a ring per bank, and only the
+  playing bank moves: DOC, GBATEK "GBA Sound Channel 3", WAVE_RAM: "the entire 128 bits are
+  shifted", which is one bank (32 x 4 bits). GBATEK does not describe the two banks as one
+  register; that a bank not playing stands still is HYPOTHESIS.
+- **What follows.** After a restart (NR34 bit 7, or NR30 bit 7 off and on) part way through
+  64-digit mode, the new row plays the selected bank's own digits first (DOC: "output will start
+  by replaying the currently selected bank"); the old one carried on from where its ring stood,
+  in the other bank's digits. Turning NR30 bit 5 on or off while the channel plays, and the CPU's
+  view after NR52 is turned off part way, differ the same way.
+
+The play order is what music hears, and it agrees; the differences are what a program sees
+reading wave RAM in 64-digit mode, and what a restart part way through plays. No hardware test
+settles either reading.
+
+**Tests.** `test_agb_wave_ram_is_a_shift_register_the_cpu_sees_move` held the old 64-digit
+reading in its first three asserts and failed on the new code; GBATEK does not give that
+behaviour, so the asserts were rewritten to the new reading, with the old one named in a comment.
+The rest of it, and the other six AGB tests, pass unchanged: they agree with the GBATEK reading
+independently (one-bank play from the selected bank's first digit, 64-digit order, the CPU
+reaching the bank not selected, the force bit and its read-back, NR30's bits). Added:
+`test_agb_a_restart_plays_the_selected_bank_again`. The nine AGB seeded faults, whose texts named
+the old code, are replaced by ten against agb.py (`scripts/mutation.py` now takes a file per
+mutant). Results on the branch: seam tests 25 of 25 (24 before, all passing then too; one of
+them rewritten as above, one added); board streams 94 of 94 (as before: they are DMG and CGB);
+the ten AGB faults and the four wave-channel faults beside them 14 of 14 caught (one-stream
+gate; the full 31-fault run was not repeated, to spare a shared machine). The AGB branch of
+`_tick_wave` shares the channel's period loop, so the "wave period at 1 MHz" fault reaches it
+too.
+
+**Verdict now.** The AGB row: **clean** (own work from GBATEK, cited, HYPOTHESIS where GBATEK is
+silent). The old code stays in the history (9c0cb8e..7805b5a), as the charter's
+"re-establish, then restate" allows.

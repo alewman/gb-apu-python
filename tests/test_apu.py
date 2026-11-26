@@ -240,12 +240,27 @@ def test_agb_64_digit_mode_starts_with_the_selected_bank_then_the_other():
     assert played(agb_wave(0xE0), 128) == digits_of(BANK_B + BANK_A) * 2
 
 
+def test_agb_a_restart_plays_the_selected_bank_again():
+    # GBATEK "GBA Sound Channel 3": "output will start by replaying the currently selected bank";
+    # no pointer is reset, so bank 1 keeps the turn it had (HYPOTHESIS, agb.py WaveBanks.trigger)
+    apu = agb_wave(0xA0)
+    apu.tick(8 + 2 * 39)  # 40 digits: all of bank 0, then 8 of bank 1
+    apu.write(NR34, 0x87)
+    assert played(apu, 64) == digits_of(BANK_A + BANK_B[4:] + BANK_B[:4])
+
+
 def test_agb_wave_ram_is_a_shift_register_the_cpu_sees_move():
+    # GBATEK "GBA Sound Channel 3": "the entire 128 bits are shifted", one bank's worth: each bank
+    # is its own ring and only the playing one moves (HYPOTHESIS for 64-digit mode, agb.py; the
+    # pre-2026-11-25 row chained both banks into one 256-bit ring, docs/provenance.md)
     apu = agb_wave(0xA0)  # 64 digits from bank 0: the CPU reaches bank 1
-    apu.tick(8 + 2)  # two digits played: one byte has left the front and gone to the back
+    apu.tick(8 + 2)  # two digits played: one byte has left bank 0's front and gone to its back
+    assert bytes(apu.read(WAVE_RAM + i) for i in range(16)) == BANK_B  # bank 1 has not moved
+    assert apu.capture_state().wave_ram == BANK_A[1:] + BANK_A[:1] + BANK_B
+    apu.tick(2 * 32)  # 34 digits: bank 0 is home again and bank 1, playing, has turned a byte
     assert apu.read(WAVE_RAM) == BANK_B[1]
-    assert apu.read(WAVE_RAM + 15) == BANK_A[0]
-    assert apu.capture_state().wave_ram == BANK_A[1:] + BANK_B + BANK_A[:1]
+    assert apu.read(WAVE_RAM + 15) == BANK_B[0]
+    assert apu.capture_state().wave_ram == BANK_A + BANK_B[1:] + BANK_B[:1]
     apu = agb_wave(0x80)  # one bank: stopping part way leaves it turned
     apu.tick(8 + 2 * 3)  # four digits
     apu.write(NR30, 0x40)

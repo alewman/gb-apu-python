@@ -28,29 +28,33 @@ rows stay as they are, and the rules behind it.
 
 ### The AGB row
 
-`AGB` is the CGB-family rules plus one field, `wave_banks` (GBATEK "GBA Sound Channel 3"):
+Rewritten clean-room on 2026-11-25 from GBATEK alone (`src/gb_apu_python/agb.py`;
+docs/provenance.md). GBATEK's channel 3 sections, as the code cites them:
 
-- Wave RAM is two banks of 32 digits. NR30 bit 6 selects the bank that plays and bit 5 chains
-  both into 64 digits, starting with the selected one. Both bits read back.
-- `read`/`write` of `WAVE_RAM` always reach the bank that is **not** selected, playing or not.
-- Wave RAM is a shift register, not a memory with a pointer: each step the digit at the front of
-  the playing ring is played and re-enters at the back, so the data moves. A host sees it move
-  when it switches banks after a partial play, or reads the other bank in 64-digit mode. A
-  trigger does not rewind it; from freshly written data the first digit played is the first
-  written (the Game Boy's first is the second).
-- NR32 bit 7 forces the volume to 75 % and reads back. `digital()` rounds that down
-  (`digit * 3 >> 2`); `wave_digit()` and `wave_quarters()` give a mixing host the exact parts.
-- `volumes()` gives the three envelope volumes, for a host that mixes each channel around zero
-  as the AGB's digital mixer does (no DACs).
-- The frame sequencer is the host's, as on every row: gba-python clocks it from its system
-  clock.
+- **Two banks** of 32 digits. NR30 bit 6 selects the bank that plays; the CPU's reads and writes
+  of $FF30-$FF3F reach the other one, whether or not the channel plays (DOC: "The currently
+  selected Bank Number (Bit 6) will be played back, while reading/writing to/from wave RAM will
+  address the other (not selected) bank").
+- **NR30 bit 5** (dimension): 0 plays the selected bank over and over; 1 plays the selected bank,
+  then the other, then the selected one again, 32 digits each (DOC: "output will start by
+  replaying the currently selected bank").
+- **A shift register per bank**, no pointer: each period of the channel's timer shifts the playing
+  bank one digit; the digit that leaves is played and goes back in at the far end (DOC: "the
+  entire 128 bits are shifted, and the 4 least significant bits are output"). The CPU sees a
+  bank in its current turn: a byte address holds whatever digits have moved under it. A restart
+  (NR34 bit 7) goes back to the selected bank and does not turn either bank back.
+- **NR32 bit 7** forces 75 % (three quarters) over bits 6-5, mute included: `wave_quarters()` is
+  3 and `digital()[2]` is `digit * 3 >> 2`.
+- **Read masks** (`READ_MASKS_AGB`): NR30 and NR32 read their bits 5-7 back (mask $1F); NR31 and
+  the rest as the CGB.
+- `capture_state().wave_ram` is 32 bytes on this row: bank 0 then bank 1, each as the CPU would
+  read it now.
 
-What decides each rule: GBATEK, for the registers, the shift register and, in 64-digit mode,
-which bank plays first (the selected one). Other emulators' behaviour is not cited here: what
-this document used to say of mGBA (MPL-2.0) and NanoBoyAdvance (GPL-3.0) was read in their source,
-which the family's rules keep closed (docs/provenance.md, the AGB row). There is no hardware test ROM for any of it, so these are documented rules with seeded
-faults, not judged ones. Not modelled: what SameBoy records for an AGB running Game Boy software (wave RAM
-reading $FF while playing, the NR43 glitch variants, the mixer's bias), which is another mode.
+Where GBATEK is silent the code takes the simplest reading and says HYPOTHESIS: the bank not
+playing does not move (in 64-digit mode the CPU can be reaching the bank that plays, and sees it
+move); NR30 is read at each digit; a restart does not move the register, so the first digit out
+is the one at the bank's end (digit 0 of an untouched bank, unlike the CGB's digit 1); NR31 reads
+as on the CGB; both banks power on as zeros; 75 % rounds down. Nothing here has a hardware judge.
 
 ## The clock
 
