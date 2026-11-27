@@ -51,6 +51,8 @@ from __future__ import annotations
 from array import array
 from dataclasses import dataclass
 
+from .agb import WaveBanks, agb_read_masks, agb_wave_quarters
+
 
 @dataclass(frozen=True, slots=True)
 class Model:
@@ -61,16 +63,15 @@ class Model:
 
     name: str
     cgb: bool
-    #: AGB: wave RAM is two banks of 32 digits held in a shift register (NR30 bit 6 picks the
-    #: bank that plays, bit 5 chains both into 64 digits; the CPU reaches the bank that is not
-    #: selected), and NR32 bit 7 forces the wave volume to 75 % (GBATEK "GBA Sound Channel 3")
+    #: AGB: channel 3 has two wave RAM banks and NR32's force bit (agb.py, from GBATEK)
     wave_banks: bool = False
 
 
 DMG = Model("dmg", cgb=False)  # DMG-CPU (the revisions gameboy-python runs)
 CGB = Model("cgb", cgb=True)  # CPU CGB E (gameboy-python's CGB)
 # The Game Boy Advance's Game Boy channels, in GBA mode (gba-python): the CGB-family rules plus
-# the wave channel's two banks. The host clocks the frame sequencer from its own system clock.
+# GBATEK's channel 3 changes (agb.py: two wave RAM banks, the forced 75 % volume, the NR30 and
+# NR32 read masks)
 AGB = Model("agb", cgb=True, wave_banks=True)
 MODELS = {"dmg": DMG, "cgb": CGB, "agb": AGB}
 
@@ -91,9 +92,9 @@ READ_MASKS = (
     0x00, 0x00, 0x70,  # NR50, NR51, NR52
 )  # fmt: skip
 
-#: AGB: NR30's bank bits (6-5) and NR32's force bit (7) read back too
-READ_MASKS_AGB = (*READ_MASKS[:0x0A], 0x1F, 0xFF, 0x1F, *READ_MASKS[0x0D:])
-#: the wave channel's volume in quarters by NR32 bits 6-5; the AGB's force bit gives 3
+#: AGB: the NR30 and NR32 bits GBATEK marks readable (agb.agb_read_masks)
+READ_MASKS_AGB = agb_read_masks(READ_MASKS)
+#: the wave channel's volume in quarters by NR32 bits 6-5 (the AGB's force bit: agb.py)
 WAVE_QUARTERS = (0, 4, 2, 1)
 
 #: NRx4 address -> channel index (the trigger bit is bit 7)
@@ -272,7 +273,7 @@ class APUState:
     t: int  # T-cycles since construction
     power: bool
     registers: bytes  # $FF10-$FF26 as written
-    wave_ram: bytes  # AGB: both banks (32 bytes) as the shift register holds them now
+    wave_ram: bytes  # $FF30-$FF3F; AGB: both banks, bank 0 then bank 1 (32 bytes), as now
     divider: int  # frame sequencer steps counted (mod 256)
     enabled: tuple[bool, bool, bool, bool]
     lengths: tuple[int, int, int, int]
@@ -291,9 +292,8 @@ class APU:
         self._read_masks = READ_MASKS_AGB if model.wave_banks else READ_MASKS
         self.registers = bytearray(0x17)  # $FF10-$FF26 as written
         self.wave_ram = bytearray(WAVE_POWER_ON)
-        # AGB: the shift register, one digit per entry: bank 0 then bank 1, each in play order.
-        # Playing rotates the selected bank (both, in 64-digit mode), so digits move.
-        self.wave_digits = bytearray(64)
+        # AGB: the two wave RAM banks (agb.WaveBanks); None on the Game Boy rows
+        self.agb_wave = WaveBanks() if model.wave_banks else None
         self.power = False
         self.ch1 = Pulse(True)
         self.ch2 = Pulse(False)
@@ -482,6 +482,8 @@ class APU:
             channel.enabled = dac
             channel.timer = (2048 - channel.frequency) * 2 + WAVE_TRIGGER_DELAY
             channel.index = 0
+            if self.agb_wave is not None:
+                self.agb_wave.trigger()  # AGB: back to the selected bank (agb.py)
         else:
             nr43 = self.registers[0x12]
             channel.env.trigger(self.registers[0x11])
@@ -830,15 +832,9 @@ class APU:
     def _wave_reachable(self) -> bool:
         return self.t - self.ch3.last_read < WAVE_WINDOW
 
-    def _other_bank(self) -> int:
-        """AGB: where the bank the CPU reaches starts in the shift register: the one NR30 bit 6
-        does not select, playing or not (GBATEK; with the APU off NR30 is 0, so bank 1)."""
-        return 0 if self.registers[0x0A] & 0x40 else 32
-
     def _read_wave(self, offset: int) -> int:
-        if self.wave_banks:
-            at = self._other_bank() + 2 * offset
-            return (self.wave_digits[at] << 4) | self.wave_digits[at + 1]
+        if self.agb_wave is not None:  # AGB: the bank NR30 does not select (agb.py)
+            return self.agb_wave.read(self.registers[0x0A], offset)
         ch3 = self.ch3
         if not (ch3.enabled and self.power):
             return self.wave_ram[offset]
@@ -847,10 +843,8 @@ class APU:
         return 0xFF
 
     def _write_wave(self, offset: int, value: int) -> None:
-        if self.wave_banks:
-            at = self._other_bank() + 2 * offset
-            self.wave_digits[at] = value >> 4
-            self.wave_digits[at + 1] = value & 0xF
+        if self.agb_wave is not None:  # AGB: the bank NR30 does not select (agb.py)
+            self.agb_wave.write(self.registers[0x0A], offset, value)
             return
         ch3 = self.ch3
         if not (ch3.enabled and self.power):
@@ -960,38 +954,17 @@ class APU:
         if not ch3.enabled:
             return
         ch3.timer -= t
-        if self.wave_banks:
-            period = (2048 - ch3.frequency) * 2
-            while ch3.timer <= 0:
-                ch3.timer += period
-                self._shift_wave()
-            return
+        banks = self.agb_wave
         while ch3.timer <= 0:
             at = base + t + ch3.timer  # when inside this tick the period ran out
             ch3.timer += (2048 - ch3.frequency) * 2
+            if banks is not None:  # AGB: each period shifts the playing bank (agb.py)
+                ch3.buffer = banks.shift(self.registers[0x0A])
+                continue
             ch3.index = (ch3.index + 1) & 31
             byte = self.wave_ram[ch3.index >> 1]
             ch3.buffer = (byte >> 4) if not ch3.index & 1 else byte & 0xF
             ch3.last_read = at
-
-    def _shift_wave(self) -> None:
-        """AGB: the shift register moves one digit and the digit that leaves its end is played
-        (and re-enters at the other end). One bank is a ring of 32; in 64-digit mode both are
-        one ring that starts with the selected bank (GBATEK)."""
-        digits = self.wave_digits
-        nr30 = self.registers[0x0A]
-        start = 32 if nr30 & 0x40 else 0
-        out = digits[start]
-        if nr30 & 0x20:
-            other = start ^ 32
-            digits[start : start + 31] = digits[start + 1 : start + 32]
-            digits[start + 31] = digits[other]
-            digits[other : other + 31] = digits[other + 1 : other + 32]
-            digits[other + 31] = out
-        else:
-            digits[start : start + 31] = digits[start + 1 : start + 32]
-            digits[start + 31] = out
-        self.ch3.buffer = out
 
     def _tick_noise(self, t: int) -> None:
         ch4 = self.ch4
@@ -1016,12 +989,13 @@ class APU:
         return (ch3.buffer * self.wave_quarters()) >> 2
 
     def wave_quarters(self) -> int:
-        """The wave channel's volume in quarters (NR32): 0, 4 (100 %), 2 or 1; on the AGB bit 7
-        forces 3 (75 %)."""
+        """The wave channel's volume in quarters (NR32 bits 6-5): 0, 4 (100 %), 2 or 1; on the
+        AGB, NR32 bit 7 forces 3 (agb.agb_wave_quarters, GBATEK)."""
         nr32 = self.registers[0x0C]
-        if self.wave_banks and nr32 & 0x80:
-            return 3
-        return WAVE_QUARTERS[(nr32 >> 5) & 3]
+        quarters = WAVE_QUARTERS[(nr32 >> 5) & 3]
+        if self.agb_wave is not None:
+            return agb_wave_quarters(nr32, quarters)
+        return quarters
 
     def wave_digit(self) -> int:
         """The wave channel's current digit (0-15) before its volume; 0 while it is off. With
@@ -1077,10 +1051,9 @@ class APU:
         )
 
     def _wave_bytes(self) -> bytes:
-        if not self.wave_banks:
-            return bytes(self.wave_ram)
-        digits = self.wave_digits
-        return bytes((digits[i] << 4) | digits[i + 1] for i in range(0, 64, 2))
+        if self.agb_wave is not None:
+            return self.agb_wave.snapshot()
+        return bytes(self.wave_ram)
 
     def _mix(self) -> tuple[float, float]:
         """Analogue left and right, -1..1 before the volume: DAC maps digital 0 to +1 and 15 to

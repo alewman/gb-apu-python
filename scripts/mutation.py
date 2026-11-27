@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 APU = ROOT / "src" / "gb_apu_python" / "__init__.py"
 
-#: (what is broken, the exact text, its replacement)
+#: (what is broken, the exact text, its replacement[, the file beside __init__.py it is in])
 MUTANTS = [
     ("duty 75% inverted", "        (0, 1, 1, 1, 1, 1, 1, 0))", "        (1, 0, 0, 0, 0, 0, 0, 1))"),
     ("noise divisors from 16", "NOISE_DIVISORS = (8, 16, 32, 48, 64, 80, 96, 112)", "NOISE_DIVISORS = (16, 16, 32, 48, 64, 80, 96, 112)"),
@@ -43,15 +43,17 @@ MUTANTS = [
     ("narrower DMG wave corruption", "CORRUPT_LO, CORRUPT_HI = 1, 3", "CORRUPT_LO, CORRUPT_HI = 1, 2"),
     ("DAC polarity flipped", "analog = (7.5 - digital) / 7.5", "analog = (digital - 7.5) / 7.5"),
     ("panning sides swapped", "            if nr51 & (0x10 << i):\n", "            if nr51 & (0x01 << i):\n"),
-    ("AGB: the CPU reaches the playing bank", "return 0 if self.registers[0x0A] & 0x40 else 32", "return 32 if self.registers[0x0A] & 0x40 else 0"),
-    ("AGB: bank 0 always plays", "        start = 32 if nr30 & 0x40 else 0\n", "        start = 0\n"),
-    ("AGB: 64 digits never chain", "        if nr30 & 0x20:\n", "        if False:\n"),
-    ("AGB: the 64-digit ring drops a digit", "            digits[other + 31] = out\n", "            digits[other + 31] = digits[other]\n"),
-    ("AGB: a pointer, not a shift register", "            digits[start : start + 31] = digits[start + 1 : start + 32]\n            digits[start + 31] = out\n", "            digits[start + 31] = out\n"),
-    ("AGB: force bit ignored", "        if self.wave_banks and nr32 & 0x80:\n", "        if False:\n"),
-    ("AGB: force gives 50 %", "            return 3\n", "            return 2\n"),
-    ("AGB: NR30's bank bits unreadable", "READ_MASKS_AGB = (*READ_MASKS[:0x0A], 0x1F, 0xFF, 0x1F,", "READ_MASKS_AGB = (*READ_MASKS[:0x0A], 0x7F, 0xFF, 0x1F,"),
-    ("AGB: wave digits swapped on write", "            self.wave_digits[at] = value >> 4\n            self.wave_digits[at + 1] = value & 0xF\n", "            self.wave_digits[at + 1] = value >> 4\n            self.wave_digits[at] = value & 0xF\n"),
+    # The AGB row lives in agb.py (clean-room rewrite, 2026-11-25): a fourth field names the file.
+    ("AGB: the CPU reaches the playing bank", "        return ((nr30 & NR30_BANK) >> 6) ^ 1", "        return (nr30 & NR30_BANK) >> 6", "agb.py"),
+    ("AGB: bank 0 always plays", "        selected = (nr30 & NR30_BANK) >> 6", "        selected = 0", "agb.py"),
+    ("AGB: 64 digits never chain", "self.second = not self.second if nr30 & NR30_DIMENSION else False", "self.second = False", "agb.py"),
+    ("AGB: the other bank starts a digit early", "if self.count == BANK_DIGITS:", "if self.count == BANK_DIGITS - 1:", "agb.py"),
+    ("AGB: a pointer, not a shift register", "digit = digits.pop(0)\n        digits.append(digit)", "digit = digits[self.count]", "agb.py"),
+    ("AGB: a restart keeps the bank it was on", "        self.count = 0\n        self.second = False\n\n    def shift", "        self.count = 0\n\n    def shift", "agb.py"),
+    ("AGB: force bit ignored", "return FORCED_QUARTERS if nr32 & NR32_FORCE else quarters", "return quarters", "agb.py"),
+    ("AGB: force gives 50 %", "FORCED_QUARTERS = 3", "FORCED_QUARTERS = 2", "agb.py"),
+    ("AGB: NR30's bank bits unreadable", "masks[0x0A] = 0x1F  # NR30", "masks[0x0A] = 0x7F  # NR30", "agb.py"),
+    ("AGB: wave digits swapped on write", "digits[2 * offset] = (value >> 4) & 0xF\n        digits[2 * offset + 1] = value & 0xF", "digits[2 * offset] = value & 0xF\n        digits[2 * offset + 1] = (value >> 4) & 0xF", "agb.py"),
     ("run() drops an odd T", "        self._held_t = t & 1\n", "        self._held_t = 0\n"),
     ("PCM nibbles swapped", "return outputs[2 * pair] | (outputs[2 * pair + 1] << 4)", "return (outputs[2 * pair] << 4) | outputs[2 * pair + 1]"),
 ]  # fmt: skip
@@ -76,23 +78,24 @@ def main() -> int:
     if "--streams" in sys.argv:
         streams = int(sys.argv[sys.argv.index("--streams") + 1])
     python = sys.executable
-    original = APU.read_text()
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "src"
         shutil.copytree(ROOT / "src", src)
-        target = src / "gb_apu_python" / "__init__.py"
         if not gate(src, python, streams):
             print("the gate fails without a mutant: fix that first")
             return 2
         missed = []
-        for name, old, new in MUTANTS:
-            assert original.count(old) == 1, f"{name}: the text is not in the source once"
+        for name, old, new, *where in MUTANTS:
+            source = APU.with_name(where[0]) if where else APU
+            original = source.read_text()
+            target = src / "gb_apu_python" / source.name
+            assert original.count(old) == 1, f"{name}: the text is not in {source.name} once"
             target.write_text(original.replace(old, new))
             caught = not gate(src, python, streams)
+            target.write_text(original)
             print(f"{'caught' if caught else 'MISSED'}  {name}", flush=True)
             if not caught:
                 missed.append(name)
-        target.write_text(original)
     print(f"{len(MUTANTS) - len(missed)} of {len(MUTANTS)} caught")
     return 1 if missed else 0
 
