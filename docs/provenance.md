@@ -58,11 +58,19 @@ what Expat asks of current copies.
 
 ## Owed
 
-- SPDX headers (family-wide pass): `src/gb_apu_python/__init__.py` should read
-  `SPDX-License-Identifier: MIT` with the SameBoy Expat notice beside it (already there).
-- The two **unclear** items above, and the `audible()` docstring rewording.
-- The README "Credits" already names SameBoy; it could say "translated from SameBoy's `apu.c`
-  (Expat)" rather than "SameBoy's model".
+The list as the 2026-11-13 audit left it, with where each item stands (checked 2026-12-02 on
+`main` at `98d785a`; the sections below hold the detail):
+
+- ~~SPDX headers~~ done: every code, test, script and CI file carries one (re-audit
+  2026-11-25); `src/gb_apu_python/__init__.py` reads `SPDX-License-Identifier: MIT` with
+  SameBoy's Expat notice named on the next line (decision L8, 2026-11-25, `8080e11`: SPDX's
+  `MIT` entry is the Expat text, so not `MIT AND Expat`).
+- The two **unclear** items: the AGB row is **clean** since its clean-room rewrite from
+  GBATEK (2026-11-25, merged in `98d785a`, section below); `WAVE_POWER_ON` is **still
+  unclear** (no source for the bytes; re-audit finding 2).
+- ~~The `audible()` docstring rewording~~ done (re-audit 2026-11-25).
+- ~~README "Credits"~~ done: it says the CGB-family timing is translated from SameBoy's
+  `Core/apu.c` (Expat).
 
 ## Re-audit of 2026-11-25 (the pass families.md names as owed)
 
@@ -106,12 +114,13 @@ each; no quoted code).
 **Licence files and headers.** LICENSE (MIT) present. SPDX headers added 2026-11-25 to all six
 code, test, script and CI files (0 missing now): `MIT` on five; `MIT AND Expat` on
 `src/gb_apu_python/__init__.py`, the form methodology.md gives for a file holding permissively
-licensed code, with the source and its notice named on the second line. NOTICE.md added
-(SameBoy's notice; credits).
+licensed code, with the source and its notice named on the second line (since `8080e11`,
+decision L8: `MIT` on all six). NOTICE.md added (SameBoy's notice; credits).
 
 **Findings for Aubrey:**
 
-1. **The AGB row is behaviour written with MPL and GPL source open** (the pattern of the audit's
+1. *(Done: the clean-room rewrite below, merged in `98d785a`.)* **The AGB row is behaviour
+   written with MPL and GPL source open** (the pattern of the audit's
    section 2, "re-establish, then restate"). Nothing points to copying (a few lines of ring
    rotation; the code follows GBATEK against both where they differ), but by the charter it wants
    a short clean-room rewrite of the four pieces from GBATEK alone, by a session that sees neither
@@ -124,6 +133,7 @@ licensed code, with the source and its notice named on the second line. NOTICE.m
 3. **The SPDX form `MIT AND Expat`.** SPDX's licence list has no `Expat` identifier (Expat is SPDX
    `MIT`), so tools reading the first line may not parse it. methodology.md names this form, so
    it is used; the alternative is `MIT` with the second line, or `LicenseRef-Expat`. A policy call.
+   *Settled:* decision L8 (2026-11-25) chose `MIT` with the second line (`8080e11`).
 4. The public history's AGB description (above): prose about other emulators' internals, no code.
    A filter-repo pass for it alone seems out of proportion; recorded, Aubrey's call.
 5. Downstream: gb-apu-rust and gb-apu-rust-fast transcribe these comments; the docstring and

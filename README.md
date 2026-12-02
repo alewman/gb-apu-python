@@ -1,4 +1,9 @@
+<!-- SPDX-License-Identifier: MIT -->
 # gb-apu-python
+
+> **Lineage:** **gb-apu-python** → gb-apu-rust → gb-apu-rust-fast · gameboy-python and
+> gba-python pin it · fixes start in gb-apu-python and flow down by merges ·
+> [family charter](https://github.com/alewman/emulator-lineage/blob/main/docs/charter.md)
 
 A readable, pure-Python Game Boy APU: the two pulse channels, the wave channel, the noise channel,
 the frame sequencer and a mixer. One class, with a row per hardware revision: the DMG, the CGB,
