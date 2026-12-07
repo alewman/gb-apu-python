@@ -48,3 +48,25 @@ request; nothing in it needs a ROM.
 gameboy-python's own APU results before (3c8e378, `apu/` in the board) and after (the board pinning
 this repository), on CPython and PyPy, must be identical: the verdicts and, per ROM, the hashes of
 the 44.1 kHz samples, of the digital outputs at every VBlank and of the last frame.
+
+## Save states (2026-12-07)
+
+`APU.save_state()` / `load_state()` (`37973e9`), for gba-python's board states: every attribute
+of the APU and its parts is in `STATE` (saved) or `CONFIG` (the model row and the host's
+settings), checked by `tests/test_state.py`; a state of another model or version is refused
+before anything changes.
+
+- **The judge**: every board stream replayed with the state handed to a fresh APU before every
+  register write and every 16th event gives the same reads, PCM reads, digital outputs and sample
+  hash as the uninterrupted replay: 94 of 94 (PyPy 7.3.20). `test_odd_cycles_and_a_high_clock_survive`
+  (`ddc3d14`) adds what the streams never do: an odd T count to `run` and the sequencer clock left
+  high. pytest at `ddc3d14`: 221 passed (218 at `37973e9` plus the 3 new).
+- **Seeded faults** (`scripts/mutation.py --only-state`: each saved field left out of
+  `load_state`): 61 of 70 caught at `37973e9` by the replays; `ddc3d14`'s test catches two more
+  (`_held_t`, `frame_clock_high`, each checked by hand: 3 of 3 failing), so 63 of 70. Missed:
+  `_old_frequency` (an equivalent fault: set at the start of an NRx4 write and read only within
+  it) and six blind spots of the replays, moments a hand-over never met: `sweep_unshifted`,
+  `Pulse.just_reloaded`, `Noise.counter_active`, `Noise.did_step_counter`,
+  `Envelope.should_lock`, `Envelope.locked`. gb-apu-rust's rung 2 (`13cdff1`) compares both
+  tiers' states field by field at 9,883 hand-overs and catches all but `calc_instant` of the
+  70 there; between the two repositories every fault but the equivalent one is caught.

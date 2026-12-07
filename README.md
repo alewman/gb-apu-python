@@ -26,6 +26,7 @@ needed the same channels. Both boards pin it by git revision.
 | SameSuite `apu/` (sample-accurate through PCM12/PCM34) | CGB E | the 63 of 70 that apply to a CGB E, on gameboy-python |
 | Board streams: the board's calls into the APU while it ran those 94 ROMs | DMG, CGB | 94 of 94 replay identically |
 | Seeded faults (`scripts/mutation.py`) | all | 30 of 30 caught (2026-11-12); the AGB row's ten, rewritten with it on 2026-11-25, 10 of 10 |
+| Save states (`save_state`/`load_state`, 2026-12-07): the 94 streams handed to a fresh APU before every write and every 16th event | all | 94 of 94 replay identically; state faults (each field left out of loading) 63 of 70 caught, 6 blind spots and 1 equivalent ([docs/validation.md](docs/validation.md) "Save states") |
 | Hardware tests for the AGB row | AGB | none exist: its rules are GBATEK's (rewritten clean-room 2026-11-25, `agb.py`), each held by a seam test and a seeded fault |
 
 The test ROMs need a CPU, so they run on the board. This repository checks itself without one:
