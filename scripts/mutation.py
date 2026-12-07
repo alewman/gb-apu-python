@@ -58,11 +58,35 @@ MUTANTS = [
     ("PCM nibbles swapped", "return outputs[2 * pair] | (outputs[2 * pair + 1] << 4)", "return (outputs[2 * pair] << 4) | outputs[2 * pair + 1]"),
 ]  # fmt: skip
 
+# Save states: each saved field left out of load_state in turn (the loaded APU keeps a fresh
+# APU's value), judged by tests/test_state.py's half-way replays. Built from the STATE tuples.
+_APU_LOAD = "        for name in self.STATE:\n            current = getattr(self, name)\n"
+_PART_LOAD = "    for name in part.STATE:\n        value = state[name]\n"
 
-def gate(src: Path, python: str, streams: int | None) -> bool:
-    """True when the gate passes (the mutant survives)."""
+
+def state_mutants() -> list[tuple[str, str, str]]:
+    sys.path.insert(0, str(ROOT / "src"))
+    import gb_apu_python as g
+
+    out = []
+    for name in g.APU.STATE:
+        skip = f"        for name in self.STATE:\n            if name == {name!r}:\n                continue\n            current = getattr(self, name)\n"
+        out.append((f"state: APU.{name} not loaded", _APU_LOAD, skip))
+    for part in (g.Pulse, g.Wave, g.Noise, g.Envelope):
+        for name in part.STATE:
+            if name == "env":
+                continue  # the envelope's own fields are each left out below
+            skip = f"    for name in part.STATE:\n        if (type(part).__name__, name) == ({part.__name__!r}, {name!r}):\n            continue\n        value = state[name]\n"
+            out.append((f"state: {part.__name__}.{name} not loaded", _PART_LOAD, skip))
+    return out
+
+
+def gate(src: Path, python: str, streams: int | None, state: bool = False) -> bool:
+    """True when the gate passes (the mutant survives). ``state``: the save-state replays."""
     env = dict(os.environ, PYTHONPATH=str(src))
     tests = ["tests/test_apu.py", "tests/test_board_streams.py"]
+    if state:
+        tests = ["tests/test_state.py"]
     if streams is not None:
         env["GB_APU_STREAMS"] = str(streams)
     result = subprocess.run(
@@ -85,18 +109,21 @@ def main() -> int:
             print("the gate fails without a mutant: fix that first")
             return 2
         missed = []
-        for name, old, new, *where in MUTANTS:
+        mutants = MUTANTS + ([] if "--no-state" in sys.argv else state_mutants())
+        if "--only-state" in sys.argv:
+            mutants = state_mutants()
+        for name, old, new, *where in mutants:
             source = APU.with_name(where[0]) if where else APU
             original = source.read_text()
             target = src / "gb_apu_python" / source.name
             assert original.count(old) == 1, f"{name}: the text is not in {source.name} once"
             target.write_text(original.replace(old, new))
-            caught = not gate(src, python, streams)
+            caught = not gate(src, python, streams, state=name.startswith("state: "))
             target.write_text(original)
             print(f"{'caught' if caught else 'MISSED'}  {name}", flush=True)
             if not caught:
                 missed.append(name)
-    print(f"{len(MUTANTS) - len(missed)} of {len(MUTANTS)} caught")
+    print(f"{len(mutants) - len(missed)} of {len(mutants)} caught")
     return 1 if missed else 0
 
 

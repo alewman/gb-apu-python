@@ -121,6 +121,8 @@ class Envelope:
     that arms the clock, and the clock's tick on the event after that; the clock locks while the
     volume cannot move. The model SameSuite's volume ROMs measure."""
 
+    STATE = ("volume", "countdown", "clock", "should_lock", "locked")
+
     def __init__(self) -> None:
         self.volume = 0
         self.countdown = 0
@@ -199,6 +201,13 @@ class Pulse:
     model of the CGB: a countdown per sample, a start-up ``delay`` and a suppressed first
     sample)."""
 
+    STATE = (
+        "enabled", "length_enabled", "frequency", "env", "sweep_shadow", "sweep_timer",
+        "sweep_enabled", "sweep_negated", "index", "countdown", "delay", "suppressed",
+        "just_reloaded", "did_tick", "sample", "length",
+    )  # fmt: skip
+    CONFIG = ("has_sweep",)
+
     def __init__(self, sweep: bool) -> None:
         self.has_sweep = sweep
         self.reset()
@@ -226,6 +235,10 @@ class Pulse:
 
 
 class Wave:
+    STATE = (
+        "enabled", "length_enabled", "frequency", "timer", "index", "buffer", "last_read", "length",
+    )  # fmt: skip
+
     def __init__(self) -> None:
         self.reset()
         self.length = 0
@@ -241,6 +254,12 @@ class Wave:
 
 
 class Noise:
+    STATE = (
+        "enabled", "length_enabled", "timer", "lfsr", "env", "counter", "countdown", "alignment",
+        "counter_active", "background_active", "started_with_dac_off", "did_step_counter",
+        "reloaded", "length",
+    )  # fmt: skip
+
     def __init__(self) -> None:
         self.reset()
         self.length = 0
@@ -285,6 +304,24 @@ class APUState:
 
 
 class APU:
+    #: What :meth:`save_state` writes, in order: everything that changes as the APU runs.
+    STATE = (
+        "registers", "wave_ram", "agb_wave", "power", "ch1", "ch2", "ch3", "ch4", "divider",
+        "skip_event", "sweep_countdown", "calc_countdown", "calc_reload", "calc_instant",
+        "sweep_unshifted", "sweep_addend", "sweep_shadow", "sweep_completed", "restart_hold",
+        "lf_div", "frame_clock_high", "t", "_held_t", "_old_frequency", "_acc_l", "_acc_r", "_acc_t", "_capacitor",
+        "_owed",
+    )  # fmt: skip
+    #: What it does not: the model row and what follows from it, and the host's settings (the
+    #: sample rate and what follows from it, whether samples are captured, the samples not yet
+    #: taken). The APU a state is loaded into keeps its own.
+    CONFIG = (
+        "model", "cgb", "wave_banks", "_read_masks", "sample_rate", "_per_sample", "_charge",
+        "capture", "_pending",
+    )  # fmt: skip
+    #: Raised whenever a saved field is added, removed or changes meaning.
+    STATE_VERSION = 1
+
     def __init__(self, sample_rate: int = 44100, model: Model = DMG) -> None:
         self.model = model
         self.cgb = model.cgb
@@ -317,6 +354,7 @@ class APU:
         self.lf_div = 1  # the 2 MHz tick's phase against the 1 MHz the pulse channels start on
         self.t = 0  # T since reset
         self._held_t = 0  # an odd T run() has not passed on yet
+        self._old_frequency = 0  # the channel's frequency before an NRx4 write (_write_nrx4)
         # output
         self.sample_rate = sample_rate
         self.capture = False
@@ -1050,6 +1088,46 @@ class APU:
             digital=self.digital(),
         )
 
+    # ----- save states --------------------------------------------------------------------
+
+    def save_state(self) -> dict:
+        """Everything that changes as the APU runs, as plain data, for a host's save state:
+        ``{"version", "model", *STATE}`` in that order, each channel and envelope (and the AGB
+        row's wave banks) a dict of its own ``STATE``, memories as ``bytes``, the output
+        filter's accumulators as floats. Loaded into an APU of the same model with
+        :meth:`load_state`, it continues exactly as this one would: every read, every
+        ``digital()`` and every sample. The host's settings (``CONFIG``) are not in it."""
+        out: dict = {"version": self.STATE_VERSION, "model": self.model.name}
+        for name in self.STATE:
+            out[name] = _plain(getattr(self, name))
+        return out
+
+    def load_state(self, state: dict) -> None:
+        """Take a :meth:`save_state` value back. A state of another version or model is refused
+        (``ValueError``) before anything changes."""
+        if state.get("version") != self.STATE_VERSION:
+            raise ValueError(f"APU state version {state.get('version')!r}, not {self.STATE_VERSION}")
+        if state.get("model") != self.model.name:
+            raise ValueError(f"APU state of model {state.get('model')!r}, not {self.model.name}")
+        if set(state) != {"version", "model", *self.STATE}:
+            raise ValueError("APU state fields differ from this version's")
+        for name in self.STATE:
+            current = getattr(self, name)
+            value = state[name]
+            if isinstance(current, bytearray):
+                current[:] = value
+            elif isinstance(current, (Envelope, Pulse, Wave, Noise)):
+                _load_fields(current, value)
+            elif isinstance(current, WaveBanks):
+                current.banks[0][:] = value["banks"][0]
+                current.banks[1][:] = value["banks"][1]
+                current.count = value["count"]
+                current.second = value["second"]
+            elif isinstance(current, list):
+                current[:] = value
+            else:
+                setattr(self, name, value)
+
     def _wave_bytes(self) -> bytes:
         if self.agb_wave is not None:
             return self.agb_wave.snapshot()
@@ -1124,6 +1202,28 @@ class APU:
         self.ch1.countdown = 1
         self.ch1.env.volume = 0
         self.ch1.length = 64
+
+
+def _plain(value):
+    """A saved field as plain data: a part's ``STATE`` as a dict, memories as bytes."""
+    if isinstance(value, (Envelope, Pulse, Wave, Noise)):
+        return {name: _plain(getattr(value, name)) for name in value.STATE}
+    if isinstance(value, WaveBanks):
+        return {"banks": [bytes(b) for b in value.banks], "count": value.count, "second": value.second}
+    if isinstance(value, (bytes, bytearray)):
+        return bytes(value)
+    if isinstance(value, list):
+        return list(value)
+    return value
+
+
+def _load_fields(part, state: dict) -> None:
+    for name in part.STATE:
+        value = state[name]
+        if isinstance(value, dict):
+            _load_fields(getattr(part, name), value)
+        else:
+            setattr(part, name, value)
 
 
 __all__ = [
