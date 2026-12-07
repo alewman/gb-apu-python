@@ -107,6 +107,33 @@ def test_refused_before_anything_changes():
     assert fresh.save_state() == before
 
 
+@pytest.mark.parametrize("model", [DMG, CGB, AGB], ids=lambda m: m.name)
+def test_odd_cycles_and_a_high_clock_survive(model):
+    """What the board streams never do and a host may: ``run`` with an odd T count (the T it
+    has not passed on yet, ``_held_t``; the GBA's board runs the APU in whatever count its clock
+    gives) and the sequencer clock left high (``frame_clock_high``, read when NR52 powers on)."""
+    apu = APU(model=model)
+    apu.frame_clock_high = True
+    apu.write(NR52, 0x80)
+    apu.write(0xFF12, 0xF3)
+    apu.write(0xFF14, 0x87)
+    apu.run(1001)
+    other = APU(model=model)
+    other.load_state(apu.save_state())
+    for b in (apu, other):
+        b.write(NR52, 0x00)
+        b.write(NR52, 0x80)  # powers on with the clock as saved
+        b.write(0xFF12, 0xF3)
+        b.write(0xFF14, 0x87)
+    for _ in range(40):
+        for b in (apu, other):
+            b.run(333)
+            b.frame_tick()
+            b.secondary_tick()
+        assert apu.save_state() == other.save_state()
+        assert apu.digital() == other.digital()
+
+
 def test_agb_wave_banks_round_trip():
     apu = APU(model=AGB)
     apu.write(NR52, 0x80)
