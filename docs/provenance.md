@@ -130,6 +130,14 @@ decision L8: `MIT` on all six). NOTICE.md added (SameBoy's notice; credits).
 2. **`WAVE_POWER_ON`** wants a source: a published read-out of a real DMG's power-on wave RAM, or
    a permissive source's bytes with its notice. Power-on wave RAM differs per unit, so any recorded
    unit would do; until then it is a value of unknown origin.
+   Searched again 2026-12-12 (licence follow-up), no source found: the byte string is not in the
+   family's docs archive (`emu-docs-archive`, text files), in this repository's or gameboy-python's
+   and sm83-python's documents, nor in a web search for the exact sixteen bytes. No GPL or other
+   closed-box source was searched. The code's comment already says "HYPOTHESIS as to source ...
+   no record names where they came from", which is the honest state: **source unknown**, the
+   bytes themselves unverified on any unit. If no source turns up, the clean choice is to
+   replace them with bytes read from a recorded unit or with an all-zero stand-in tagged
+   HYPOTHESIS (a behaviour change for the tiers below, so an owner's call).
 3. **The SPDX form `MIT AND Expat`.** SPDX's licence list has no `Expat` identifier (Expat is SPDX
    `MIT`), so tools reading the first line may not parse it. methodology.md names this form, so
    it is used; the alternative is `MIT` with the second line, or `LicenseRef-Expat`. A policy call.
