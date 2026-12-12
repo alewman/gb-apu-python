@@ -138,6 +138,9 @@ decision L8: `MIT` on all six). NOTICE.md added (SameBoy's notice; credits).
    bytes themselves unverified on any unit. If no source turns up, the clean choice is to
    replace them with bytes read from a recorded unit or with an all-zero stand-in tagged
    HYPOTHESIS (a behaviour change for the tiers below, so an owner's call).
+   **Decided (Aubrey, 2026-12-12): keep `WAVE_POWER_ON` as it is, tagged HYPOTHESIS** (source
+   unknown); no change for the tiers below. A recorded unit's read-out still replaces it if one
+   turns up.
 3. **The SPDX form `MIT AND Expat`.** SPDX's licence list has no `Expat` identifier (Expat is SPDX
    `MIT`), so tools reading the first line may not parse it. methodology.md names this form, so
    it is used; the alternative is `MIT` with the second line, or `LicenseRef-Expat`. A policy call.
